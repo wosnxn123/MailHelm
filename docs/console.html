@@ -1,0 +1,806 @@
+<!doctype html>
+<html lang="zh-CN" data-standalone>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MailHelm · 路由预演</title>
+<style>
+  :root {
+    --ink: var(--foreground, #19243b);
+    --sub: color-mix(in srgb, var(--muted-foreground, #5d6c83) 92%, var(--ink));
+    --paper: var(--card, #fff);
+    --base: var(--background, #f6f8fc);
+    --line: var(--border, #dfe5ee);
+    --wash: color-mix(in srgb, var(--ink) 4%, var(--paper));
+    --brand: #3159d9;
+    --blue: #4065eb;
+    --pos: #087451;
+    --warn: #995309;
+    --danger: #b33750;
+    --pale: color-mix(in srgb, var(--brand) 7%, var(--paper));
+    --round: var(--radius, 14px);
+    --mono: var(--font-mono, ui-monospace, "SFMono-Regular", Consolas, monospace);
+    --sans: var(--font-sans, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif);
+  }
+  :root[data-dark] {
+    --ink: var(--foreground, #e6ebf9);
+    --sub: color-mix(in srgb, var(--muted-foreground, #a3b0c8) 76%, var(--ink));
+    --paper: var(--card, #151e31);
+    --base: var(--background, #0e1626);
+    --line: color-mix(in srgb, var(--border, #2a374c) 94%, var(--ink));
+    --brand: #9bb7ff;
+    --blue: #789aff;
+    --pos: #5fdbad;
+    --warn: #ffbe6c;
+    --danger: #ffa0ae;
+  }
+  [data-standalone] {color-scheme: light}
+  [data-standalone][data-dark] {color-scheme: dark}
+  [data-standalone] body {background: var(--base); padding-inline: clamp(14px, 4.5%, 68px)}
+  [data-standalone] header {min-height: 74px}
+  [data-standalone] main {padding-block: 32px 46px}
+  *, *::before, *::after {box-sizing: border-box}
+  body {margin: 0; color: var(--ink); font: 14px/1.55 var(--sans); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums}
+  [lang="ja"] body {font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans CJK JP", Meiryo, sans-serif}
+  h1, h2, h3, p {margin: 0}
+  h1 {font-size: clamp(22px, 3vw, 30px); font-weight: 720; line-height: 1.28; letter-spacing: -.035em}
+  h2 {font-size: 16px; font-weight: 680; letter-spacing: -.02em}
+  h3 {font-size: 15px; font-weight: 650; letter-spacing: -.015em}
+  button, select, input {font: inherit; color: inherit; border: none; border-radius: 0; background: transparent}
+  button, select {cursor: pointer; touch-action: manipulation}
+  button {padding: 0}
+  button, .pick {transition: background-color .15s, color .15s, box-shadow .15s}
+  :focus-visible, .pick:has(:focus-visible) {outline: 3px solid var(--blue); outline-offset: 3px}
+  button:hover {color: var(--brand)}
+  svg {display: block; flex: none}
+  .icon {width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.8}
+  .wrap {max-width: 1120px; margin-inline: auto}
+  .flex, .row, .wordmark, .compact, .pill, .action, .pick, .soft, .link, .nav, .switches button, .lead, .status {
+    display: flex; align-items: center; gap: 8px
+  }
+  .row {justify-content: space-between; gap: 14px}
+  .compact {gap: 5px}
+  .muted {color: var(--sub)}
+  .small {font-size: 12px}
+  .mono {font: 12px/1.6 var(--mono); letter-spacing: -.02em}
+  .pale {color: var(--brand)}
+  .ok {color: var(--pos)}
+  .warn {color: var(--warn)}
+  .danger {color: var(--danger)}
+  .dim {color: var(--sub)}
+  .pill {display: inline-flex; white-space: nowrap; width: fit-content; padding: 4px 9px; border-radius: 50px; font-size: 12px; font-weight: 560; line-height: 1.4; gap: 5px; background: color-mix(in srgb, currentColor 10%, var(--paper))}
+  .pill .icon, .micro .icon, .compact .icon {width: 14px; height: 14px}
+  .sr {position: absolute; overflow: hidden; clip-path: inset(50%); white-space: nowrap; height: 1px; width: 1px}
+  header {min-height: 56px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: clamp(18px, 4.2vw, 60px)}
+  .wordmark {font-size: 21px; font-weight: 760; letter-spacing: -.95px; line-height: 1; font-family: Inter, "Segoe UI", Arial, sans-serif}
+  .wordmark svg {width: 33px; height: 33px}
+  .nav {align-self: stretch; gap: clamp(14px, 2.35vw, 33px)}
+  .nav button {position: relative; white-space: nowrap; font-size: 14px; color: var(--sub); font-weight: 540; align-self: stretch}
+  .nav button:hover, .nav [aria-current] {color: var(--brand)}
+  .nav [aria-current] {font-weight: 680}
+  .nav [aria-current]::after {content:""; position:absolute; bottom:-1px; height:3px; inset-inline: 0; background: var(--blue); border-radius:4px 4px 0 0}
+  .tools {margin-inline-start:auto; gap: 10px}
+  .tools > i {height: 18px; width: 1px; background: var(--line)}
+  .pick {position: relative; border: 1px solid var(--line); background: var(--paper); padding: 10px 13px; white-space: nowrap; border-radius: 10px; font-weight: 550; font-size: 13px; gap: 9px; min-height: 40px}
+  .pick select {position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0}
+  .pick:hover, .soft:hover {border-color: var(--blue)}
+  .pick .glyph-down {width: 14px; height: 14px; color: var(--sub)}
+  .tools .pick {border: 0; background: transparent; padding: 6px; color: var(--sub); font-size: 13px; gap: 6px}
+  .mode {color: var(--sub); padding: 8px; border-radius: 9px}
+  .mode:hover {background: var(--wash)}
+  .mode .icon {width: 19px; height: 19px}
+  main {padding-block: 23px 12px}
+  .headline {margin-bottom: 22px; align-items: center}
+  .headline p {margin-top: 6px; color: var(--sub); font-size: 13px}
+  .headline .hint {color: var(--sub); gap: 6px; font-size: 12px; margin-top: 7px}
+  .switches {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 4px; gap: 4px; background: color-mix(in srgb, var(--ink) 5%, var(--base)); border-radius: 12px; margin-bottom: 16px}
+  .switches button {min-height: 40px; justify-content: center; padding: 7px 6px; border-radius: 9px; font-weight: 550; font-size: 13px; color: var(--sub); line-height: 1.3}
+  .switches button:hover {color: var(--brand)}
+  .switches button[aria-pressed=true] {color: var(--brand); background: var(--paper); box-shadow: 0 2px 5px #152d5f12, 0 0 0 1px #13204408; font-weight: 680}
+  .panel {border: 1px solid var(--line); border-radius: max(12px, var(--round)); background: var(--paper); overflow: hidden; box-shadow: 0 3px 8px #1e386104}
+  .map {
+    position: relative; isolation: isolate; height: clamp(286px, 33vw, 350px);
+    background-color: var(--paper);
+    background-image: radial-gradient(circle, color-mix(in srgb, var(--sub) 15%, transparent) .8px, transparent 1px),
+      radial-gradient(ellipse at 39% 50%, color-mix(in srgb, var(--blue) 8%, transparent), transparent 57%);
+    background-size: 16px 16px, auto;
+    background-position: center;
+  }
+  .tracks {position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1}
+  .phone {display: none}
+  .wire {stroke: color-mix(in srgb, var(--sub) 35%, var(--paper)); stroke-width: 1.6; fill: none; stroke-dasharray: 4 5; stroke-linecap: round; vector-effect: non-scaling-stroke}
+  .wire.on {stroke: var(--blue); stroke-dasharray: none; stroke-width: 2.5}
+  .wire.hold {stroke: var(--warn); stroke-width: 2}
+  .wire.uncertain {stroke: var(--danger); stroke-dasharray: 5 4; stroke-width: 2.5}
+  .station {position: absolute; top: 50%; left: 13%; transform: translate(-50%,-50%); display: flex; justify-content: center; align-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--paper); border: 1px solid var(--line); color: var(--brand); box-shadow: 0 3px 9px #1e386111}
+  .station .icon {width: 27px; height: 27px; stroke-width: 1.55}
+  .station.hub {left: 40%; width: 62px; height: 62px; border-radius: 19px; background: linear-gradient(140deg,#6486ff 0%,#355cea 60%,#384ed6); border: 1px solid #365fea; box-shadow: 0 0 0 7px color-mix(in srgb, var(--blue) 12%, transparent),0 0 0 15px color-mix(in srgb, var(--blue) 5%, transparent),0 5px 14px #193d9c2b}
+  .station.hub > svg {width: 39px; height: 39px}
+  .caption {position: absolute; top: calc(100% + 16px); left: 50%; transform: translateX(-50%); font-size: 14px; text-align: center; color: var(--ink); font-weight: 640; white-space: nowrap; line-height: 1.6}
+  .caption span {display: block; font-size: 12px; color: var(--sub); font-weight: 440}
+  .provider {display: flex; align-items: center; gap: 12px; padding: 13px 15px; border: 1px solid var(--line); background: var(--paper); border-radius: 12px; box-shadow: 0 2px 5px #1c2c4405}
+  .map .provider {position: absolute; left: 61%; right: 4%; transform: translateY(-50%); min-height: 64px}
+  .provider b {font-weight: 640; font-size: 14px; letter-spacing: -.018em; line-height: 1.4; white-space: nowrap}
+  .provider.selected {border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 11%, transparent), 0 5px 12px #214fca0d; background: color-mix(in srgb, var(--blue) 4%, var(--paper))}
+  .provider.unsure {border-color: var(--danger)}
+  .provider .pill {margin-inline-start: auto}
+  .logo {display: inline-grid; place-items:center; font: bold 21px/1 Arial, sans-serif; border-radius: 9px; width: 34px; height: 34px; flex: none; padding: 0}
+  .logo svg {width: 72%; height: 72%}
+  .logo.r {background: #191b23; color: white; font-weight: 750; font-family: Georgia,serif}
+  .logo.s {background: #ffedd4; color: #a95009}
+  .logo.m {background: #ffebef; color: #d81f4c; font-weight: 760; font-size: 23px; padding-bottom: 3px}
+  .verdict {padding: 20px 24px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--blue) 2.5%, var(--paper)); gap: 20px}
+  .lead {align-items: flex-start; gap: 12px}
+  .lead > .badge {width: 35px; height: 35px; display: grid; place-items: center; border-radius: 11px; flex: none; background: color-mix(in srgb, currentColor 10%, var(--paper))}
+  .badge .icon {width: 20px; height: 20px}
+  .lead p {font-size: 13px; margin-top: 4px; color: var(--sub); line-height: 1.65}
+  .action, .soft, .link {font-size: 13px; font-weight: 580; white-space: nowrap; border-radius: 9px; justify-content: center; padding: 10px 14px; min-height: 40px}
+  .action {background: #345bdf; color: white; box-shadow: 0 2px 4px #2146bf1a}
+  .action:hover {background: #254ac7; color: white}
+  .soft {background: var(--paper); border: 1px solid var(--line)}
+  .link {color: var(--brand); padding: 5px 0; min-height: 32px}
+  .link:hover {text-decoration: underline}
+  .detail-title {margin: 24px 0 12px}
+  .detail-title .muted {font-size: 12px}
+  .facts {margin: 0; padding: 0; list-style: none}
+  .facts li {display: grid; grid-template-columns: 25px minmax(108px, 17%) 1fr; align-items: baseline; gap: 12px; font-size: 13px; padding: 12px 0; border-top: 1px solid var(--line)}
+  .facts span {color: var(--sub); font-family: var(--mono); font-size: 12px}
+  .facts b {font-weight: 580}
+  .facts p {color: var(--sub); line-height: 1.65}
+  .facts p strong {color: var(--ink); font-weight: 560}
+  .metrics {display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); padding: 20px 0}
+  .stat {padding: 0 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 5px; border-inline-start: 1px solid var(--line)}
+  .stat:first-child {border-inline-start: none}
+  .stat small {font-size: 12px; font-weight: 480; color: var(--sub)}
+  .stat b {font: 630 clamp(23px,3vw,30px)/1.35 var(--sans); letter-spacing: -.04em}
+  .inset {padding: 20px 22px}
+  .chart {margin-top: 16px}
+  .plot {position: relative; margin: 18px 0 0 38px}
+  .plot svg {display: block; width: 100%; height: 145px}
+  .plot input {position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; opacity: 0; margin: 0; touch-action: pan-y}
+  .plot:has(input:focus-visible) {outline: 2px solid var(--blue); outline-offset: 2px}
+  .axis {position: absolute; inset: 0 calc(100% + 9px) 0 auto; display: flex; flex-direction: column; justify-content: space-between; align-items: end; font: 11px/1 var(--mono); color: var(--sub)}
+  .cursor {position: absolute; inset-block: 0; border-left: 1px dashed var(--brand); display: none; pointer-events: none}
+  .cursor::before {content: ""; position: absolute; left: -5px; top: var(--point); margin-top: -5px; width: 10px; height: 10px; background: var(--blue); border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--blue); border-radius: 50%}
+  .cursor output {position: absolute; white-space: nowrap; top: 0; left: 8px; padding: 7px 10px; border-radius: 8px; color: var(--ink); background: var(--paper); font: 11px/1.5 var(--mono); border: 1px solid var(--line); box-shadow: 0 2px 8px #11213e11}
+  .cursor.trailing output {left: auto; right: 8px}
+  .plot:hover .cursor, .plot:focus-within .cursor {display: block}
+  .xaxis {font: 11px/1.7 var(--mono); margin-top: 4px; color: var(--sub); gap: 4px}
+  .chart .small {font-size: 12px}
+  .tiles {display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px}
+  .tiles .provider {box-shadow: none; padding: 0; border: 0; gap: 8px; align-items: center}
+  .tiles .mono {display: block; margin-block: 9px 22px; color: var(--sub)}
+  .meter .row {font-size: 12px; gap: 5px}
+  .bar {height: 7px; border-radius: 50px; background: var(--wash); overflow: hidden; margin: 8px 0 17px}
+  .bar i {display:block; height:100%; background:var(--blue); border-radius:50px}
+  .bar i.full {background:#de943b}
+  .tiles .last {margin: 20px 0 0; border-top: 1px solid var(--line); padding-top: 14px; font-size: 12px; color: var(--sub)}
+  .explain {margin-top: 20px; padding: 18px 20px; background: var(--pale); border-radius: var(--round)}
+  .toolbar {margin: 14px 0; display: flex; align-items: center; justify-content:space-between; gap: 10px}
+  .search {flex: 1; display: flex; align-items: center; border: 1px solid var(--line); background: var(--paper); color: var(--sub); gap: 8px; border-radius: 10px; padding: 9px 13px; min-width: 0; min-height: 42px}
+  .search:focus-within {outline: 2px solid var(--blue); outline-offset: 2px}
+  .search input {width: 100%; min-width: 0; padding: 0; font-size: 13px; outline: none; color: var(--ink)}
+  .search input::placeholder {color: var(--sub)}
+  .record {display: grid; align-items:center; text-align:start; grid-template-columns: 1.3fr 1.1fr .95fr 1.1fr 16px; gap: 10px; padding: 14px 18px; font-size: 13px; width: 100%}
+  .record + .record {border-top: 1px solid var(--line)}
+  button.record:hover {background: var(--pale)}
+  button.record:focus-visible {outline-offset: -3px}
+  .record.top {background: var(--wash); color: var(--sub); font-size:12px; padding-block:10px}
+  .record b {font-weight: 580}
+  .record > .icon {color: var(--sub); width: 15px}
+  .nothing {padding: 32px; text-align: center; color: var(--sub)}
+  .nothing button {margin: 8px auto 0}
+  .before {margin-bottom: 13px}
+  .identity {display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; padding-top: 16px; margin-top: 18px; border-top: 1px solid var(--line); font-size: 13px}
+  .identity span {display:block; font-size: 12px; margin-bottom:4px; color:var(--sub)}
+  .identity b {font-weight: 550; overflow-wrap: anywhere}
+  .history {list-style: none; margin: 0; padding: 0}
+  .history li {display: grid; grid-template-columns: 84px 18px 1fr; gap: 13px; padding-bottom: 22px; position: relative; align-items: baseline}
+  .history li:last-child {padding-bottom: 0}
+  .history time {font: 12px/1.5 var(--mono); color: var(--sub)}
+  .history .dot {width: 12px; height:12px; border-radius:50%; background: currentColor; border: 2px solid var(--paper); box-shadow: 0 0 0 1px currentColor; margin-inline-start: 2px; z-index: 1}
+  .history li:not(:last-child)::after {content:""; position: absolute; left: 104px; top: 12px; bottom: -12px; width: 1px; background: var(--line)}
+  .history h3 {font-size: 14px}
+  .history p {font-size: 13px; margin-top: 3px; color: var(--sub)}
+  .history code {display:inline-block; font: 12px/1.6 var(--mono); margin-top: 7px; padding: 4px 8px; background: var(--wash); border-radius: 5px}
+  @media (max-width: 1040px) {
+    .map .provider {left: 59%; right: 3%; padding: 12px; gap: 9px}
+    .tiles {grid-template-columns: 1fr}
+    .tiles .panel {display: grid; grid-template-columns: 1.25fr 1.35fr .8fr; align-items: center; gap: 18px}
+    .tiles .mono {margin: 4px 0 0}
+    .tiles .last {margin: 0; padding: 0; border: none; display: grid; gap: 4px}
+    .tiles .bar:last-child {margin-bottom:0}
+    .tiles .provider {flex-wrap:wrap}
+    .tiles .provider .pill {margin: 0}
+    .meter .bar {margin: 6px 0 10px}
+  }
+  @media (max-width: 820px) {
+    header {gap: 23px}
+    .nav {gap: 18px}
+    .nav button {font-size: 13px}
+    .tools {gap: 6px}
+    .action {padding: 10px 12px}
+    .verdict {padding: 16px 18px; gap: 14px}
+    .map .provider {left: 58%; min-height: 61px}
+    .map .provider .pill {font-size: 11.5px; padding: 4px 8px}
+    .map .provider b {font-size: 13px}
+    .map .logo {width: 31px; height: 31px; font-size: 20px}
+    .station.hub {width: 56px; height: 56px; border-radius: 16px}
+    .stat {padding: 0 14px}
+    .tiles .panel {grid-template-columns: 1.1fr 1.2fr .65fr; padding: 16px}
+    .lead p {font-size: 12.5px}
+    .record {padding-inline: 14px}
+    .record .pill {font-size: 11.5px}
+  }
+  @media (max-width: 700px) {
+    header, [data-standalone] header {min-height: 0; padding-top: 5px; flex-wrap: wrap; gap: 5px}
+    [data-standalone] header {padding-top: 12px}
+    .nav {order: 3; width:100%; height: 44px; justify-content: space-between; gap: 5px}
+    .nav button {font-size: 13px; padding: 0 2px}
+    .wordmark {font-size: 20px}
+    main, [data-standalone] main {padding-block: 20px}
+    .headline {margin-bottom: 17px}
+    .headline .hint {font-size: 11px; gap: 4px}
+    .headline p {font-size: 12px}
+    .switches button {font-size: 12px; gap: 5px}
+    .map .provider {padding: 10px; gap: 7px; left: 55%; min-height: 58px}
+    .map .provider .pill {padding: 4px 6px; font-size: 11px; gap: 3px}
+    .map .provider .pill svg {display: none}
+    .map .logo {width: 27px; height: 27px; font-size: 18px}
+    .verdict {align-items: stretch; flex-direction: column; gap: 13px}
+    .action {min-height: 42px}
+    .station {width: 47px; height: 47px; border-radius: 13px}
+    .station.hub {left: 37%; width: 48px; height: 48px; border-radius: 14px}
+    .station.hub > svg {width: 30px; height:30px}
+    .caption {font-size: 13px}
+    .caption span {font-size: 11px}
+    .detail-title {margin-top: 20px}
+    .facts li {grid-template-columns: 20px 1fr; gap: 4px 9px}
+    .facts p {grid-column: 2; font-size: 12.5px}
+    .pick {padding: 9px 10px; gap: 6px; font-size: 12px}
+    .headline .pick > .icon:first-child {display:none}
+    .tiles .panel {grid-template-columns: 1fr 1fr}
+    .tiles .last {grid-column: 1/-1; display:flex; padding-top: 11px; border-top: 1px solid var(--line)}
+    .stat {padding: 0 11px}
+    .record {grid-template-columns: 1.1fr 1fr auto 14px; gap: 4px 10px; font-size: 12px}
+    .record .via {display:none}
+    .record .mono {font-size: 11px}
+    .inset {padding: 16px}
+    .identity {grid-template-columns: 1fr 1fr}
+    .identity > div:nth-child(2) {grid-row:2; grid-column:1/-1}
+    .explain {padding: 14px}
+    .history li {grid-template-columns: 61px 13px 1fr; gap: 10px}
+    .history time {font-size: 11px}
+    .history li:not(:last-child)::after {left: 78px}
+  }
+  @media (max-width: 550px) {
+    .switches {grid-template-columns: repeat(2,minmax(0,1fr)); margin-bottom: 12px}
+    .switches button {min-height: 37px; font-size: 12px; gap: 6px}
+    .switches .icon {width: 15px}
+    .computer, .station.source {display:none}
+    .phone {display:block}
+    .map {height: 253px}
+    .station.hub {left: 18%}
+    .map .provider {left: 41%; right: 3%; min-height: 54px; padding: 9px}
+    .map .provider b {font-size: 12px}
+    .map .provider .pill {font-size: 10.5px; padding: 3px 6px}
+    .headline {gap: 8px; flex-wrap: wrap}
+    .headline .hint .icon {display: none}
+    .lead {gap: 10px}
+    .lead > .badge {height: 29px; width: 29px; border-radius: 8px}
+    .lead .icon {width: 18px; height: 18px}
+    .verdict {padding: 15px}
+    .verdict h3 {font-size: 14px}
+    .metrics {grid-template-columns: 1fr 1fr; padding: 14px 0; row-gap: 16px}
+    .stat {padding: 0 16px}
+    .stat:nth-child(3) {border-inline-start: none}
+    .record.top, .record > .icon {display: none}
+    .record {grid-template-columns: 1fr auto; gap: 3px 8px; padding: 12px 14px}
+    .record .pill {grid-column:2; grid-row: 1; font-size: 11px}
+    .record .mono {grid-column:1; grid-row: 2; color:var(--sub)}
+    .record .via {display:block; grid-column:2; grid-row:2; font-size:11px; text-align:end; color:var(--sub)}
+    .record b {font-weight:620; font-size:13px}
+    .tiles .panel {grid-template-columns:1fr; gap: 15px}
+    .tiles .provider .pill {margin-inline-start:auto}
+    .toolbar {gap:8px}
+    .toolbar .pick > .icon:first-child {display:none}
+    .search {padding-inline: 10px; gap: 5px}
+    .search input {font-size: 12px}
+    .chart h2, .detail-title h2 {font-size: 15px}
+    .chart .small {font-size: 11px}
+    .detail-title .muted {font-size: 11px}
+  }
+  @media (max-width: 405px) {
+    .map .provider {padding: 9px 8px; gap: 5px}
+    .map .logo {width: 22px; height:22px; font-size: 14px; border-radius: 6px}
+    .map .provider .pill {font-size:10px; padding: 3px 5px}
+    .nav button {font-size:12px}
+    .map .provider b {font-size:11.5px}
+    .chart .row:first-child {flex-wrap:wrap; gap: 4px}
+  }
+  @media (max-width: 366px) {
+    .map .logo {display: none}
+    .map .provider .pill {font-size: 10px}
+    .map .provider {left: 39%}
+    .pick {gap: 4px; padding-inline: 6px}
+    .nav button {font-size: 11.5px}
+    .caption {font-size: 12px}
+    .caption span {font-size: 10px}
+    .tools {gap: 2px}
+    .tools .pick {padding-inline: 3px}
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {transition: none!important}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header id="bar"></header>
+  <main id="page"></main>
+  <div class="sr" id="feedback" role="status" aria-live="polite"></div>
+</div>
+<script>
+'use strict';
+// This file is a local design study. All messages and measurements are illustrative.
+const root = document.documentElement;
+const bar = document.getElementById('bar');
+const page = document.getElementById('page');
+const feedback = document.getElementById('feedback');
+const state = {
+  lang: 0, page: 'preview', app: 0, scenario: 1, detail: null,
+  filter: 0, search: '', dark: matchMedia('(prefers-color-scheme: dark)').matches
+};
+const locales = ['zh-CN', 'en', 'ja'];
+const languageNames = ['简体中文', 'English', '日本語'];
+const labels = {
+  nav: ['主导航', 'Navigation', 'ナビゲーション'],
+  overview: ['概览', 'Overview', '概要'],
+  providers: ['发送通道', 'Providers', '配信経路'],
+  preview: ['路由预演', 'Simulator', 'ルート検証'],
+  messages: ['邮件追踪', 'Messages', 'メール追跡'],
+  theme: ['切换深浅色', 'Toggle color theme', '配色を切り替える'],
+  language: ['语言', 'Language', '言語'],
+  sandbox: ['使用模拟数据，不会发送邮件', 'Simulation only. No email is sent.', 'サンプルデータのみ。送信は行いません。'],
+  app: ['选择应用', 'Select application', 'アプリを選択'],
+  orders: ['订单通知', 'Order alerts', '注文通知'],
+  codes: ['登录验证码', 'Sign-in codes', '認証コード'],
+  scenario: ['模拟场景', 'Scenario', 'シナリオ'],
+  normal: ['正常运行', 'Healthy', '通常時'],
+  limited: ['主通道限流', 'Primary capped', '優先経路の制限'],
+  busy: ['全部繁忙', 'All busy', '全経路が混雑'],
+  timeout: ['回执超时', 'Reply timeout', '応答なし'],
+  ready: ['正常', 'Ready', '正常'],
+  capped: ['限流', 'Capped', '上限'],
+  chosen: ['选中', 'Selected', '選択'],
+  backup: ['备用', 'Standby', '待機'],
+  occupied: ['繁忙', 'Busy', '混雑'],
+  unclear: ['未知', 'Unknown', '不明'],
+  priority: ['优先级', 'Priority', '優先順'],
+  diagram: ['模拟的发送路径', 'Simulated sending path', '予測される配信経路'],
+  use: ['预计通过 {0} 发送', 'Would route via {0}', '{0} を使用する見込み'],
+  wait: ['进入队列，等待可用通道', 'Hold for capacity', '空きが出るまでキューで待機'],
+  investigate: ['结果未知，暂停自动补发', 'Outcome unknown. Automatic retry paused.', '結果不明のため自動再送を停止'],
+  first: ['首选通道健康，额度充足，按优先级直接选用。', 'The primary is healthy and has capacity.', '優先経路は正常で、送信枠に余裕があります。'],
+  next: ['{0} 的分钟额度已用尽，自动选择下一条可用通道。', '{0} reached its minute limit. The next eligible provider is available.', '{0} が 1 分あたりの上限に達したため、次に利用できる経路を選びます。'],
+  later: ['所有连接都在使用中。预计 30 秒后重新评估，不计为发送尝试。', 'No connections are free. Check again in 30 seconds without counting a send attempt.', '全接続が使用中です。送信回数には加算せず、30 秒後に再評価します。'],
+  lost: ['{0} 可能已接收邮件。先核对上游记录，避免收件人收到两封。', '{0} may have accepted the message. Check its logs before resending to avoid duplicates.', '{0} が受理した可能性があります。重複を防ぐため、再送前に配信元の記録を確認してください。'],
+  trace: ['查看示例轨迹', 'View sample trace', '追跡例を見る'],
+  logic: ['判断依据', 'Decision details', '判定の根拠'],
+  frozen: ['只读快照 · 不占用额度', 'Read-only · No quota used', '参照のみ · 枠の消費なし'],
+  rule: ['匹配规则', 'Match rule', 'ルール照合'],
+  ruleText: ['{0} · {1} · 有效期 {2}', '{0} · {1} · Expires in {2}', '{0} · {1} · 有効期間 {2}'],
+  day: ['24 小时', '24 hours', '24 時間'],
+  short: ['5 分钟', '5 minutes', '5 分'],
+  capacity: ['检查容量', 'Check limits', '空き状況'],
+  response: ['检查响应', 'Final reply', '最終応答'],
+  check: ['{0} 可用，本分钟已用 {1} / {2}。', '{0} is available at {1} / {2} this minute.', '{0} が利用可能です。直近 1 分間は {1} / {2} 件です。'],
+  skip: ['{0} 本分钟已用 {1} / {1}，连接前跳过。', 'Skip {0} before connecting. Usage is {1} / {1} this minute.', '{0} は 1 分間で {1} / {1} 件に達したため、接続前に除外。'],
+  noCap: ['三条通道均达到并发上限，暂不连接。', 'All three providers are at the concurrency limit. No connection is made.', '全 3 経路が同時接続の上限に達したため、接続しません。'],
+  afterData: ['模拟 {0} 在 DATA 结束后未返回最终响应。', 'Simulate a missing final reply from {0} after DATA.', '{0} で DATA 完了後の最終応答がない状況を再現。'],
+  decision: ['调度决定', 'Next action', '次の処理'],
+  proceed: ['{0} 可用，其他通道保持备用。', '{0} is eligible. Other providers remain on standby.', '{0} を選択し、他の経路は待機状態を維持します。'],
+  proceed2: ['{0} 本分钟已用 {1} / {2}，有足够额度接管。', '{0} has room to take over at {1} / {2} this minute.', '{0} は 1 分間で {1} / {2} 件です。残り枠があるため切り替え可能です。'],
+  park: ['保留队列任务，到期后停止发送。', 'Keep the queued task until capacity returns or it expires.', '空きが出るまで待機し、有効期限が切れたら送信を終了します。'],
+  parkUnknown: ['保留本次额度，禁止自动切换到其他通道。', 'Keep the reservation and prevent automatic failover.', '送信枠を保持し、他の経路への自動切り替えを停止します。'],
+  fullDay: ['过去 24 小时 · 全站模拟数据', 'Last 24 hours · Demo workspace', '過去 24 時間 · サンプルデータ'],
+  received: ['接入邮件', 'Submitted', '受付メール'],
+  rate: ['上游接收率', 'Upstream acceptance', '上流受理率'],
+  awaiting: ['等待容量', 'Waiting', '空き待ち'],
+  unknown: ['结果未知', 'Unknown', '結果不明'],
+  accepted: ['上游已接收', 'Accepted', '上流で受理'],
+  volume: ['接入趋势', 'Mail volume', '受付数の推移'],
+  unit: ['每小时接入量 · UTC', 'Messages per hour · UTC', '毎時の受付数 · UTC'],
+  high: ['峰值 {0} 封 / 小时', 'Peak {0} per hour', 'ピークは毎時 {0} 通'],
+  count: ['{0} 封', '{0} emails', '{0} 通'],
+  samples: ['最近邮件示例', 'Recent samples', '最近のサンプル'],
+  seeAll: ['查看全部', 'View all', 'すべて表示'],
+  review: ['核对未知结果', 'Review unknowns', '結果不明を確認'],
+  snapshot: ['通道模拟快照 · 14:00 UTC', 'Demo snapshot · 14:00 UTC', 'サンプル · 14:00 UTC'],
+  minute: ['分钟额度', 'Per minute', '分間の枠'],
+  month: ['月额度', 'Monthly', '月間の枠'],
+  latency: ['平均响应', 'Mean response', '平均応答時間'],
+  local: ['本地额度估算', 'Local quota estimates', 'ローカルでの推定値'],
+  quotaNote: ['配额由网关按本地发送记录估算。当前 Resend 已达到分钟上限，订单通知可转交 Amazon SES。', 'These limits use gateway records. Resend is at its minute cap. Order alerts can switch to Amazon SES.', '送信記録から使用量を推定します。Resend が 1 分あたりの上限に達したため、注文通知は Amazon SES に切り替えられます。'],
+  seePath: ['预演切换', 'Simulate failover', '切り替えを検証'],
+  sampleNote: ['最近 8 条示例 · 每封邮件一个收件人', 'Last 8 samples · One recipient each', '直近の 8 件 · 宛先は各 1 件'],
+  search: ['搜索邮件 ID 或应用', 'Find ID or app', 'ID・アプリを検索'],
+  any: ['全部状态', 'All statuses', 'すべての状態'],
+  filter: ['按状态筛选', 'Filter by status', '状態で絞り込む'],
+  msgid: ['邮件 ID', 'Message ID', 'メール ID'],
+  application: ['来源应用', 'Application', '送信アプリ'],
+  via: ['尝试通道', 'Provider', '使用経路'],
+  status: ['当前状态', 'Status', '現在の状態'],
+  none: ['没有匹配的示例', 'No matching samples', '該当するサンプルがありません'],
+  clear: ['清除筛选', 'Reset filters', '絞り込みを解除'],
+  back: ['返回邮件列表', 'Back to messages', '一覧に戻る'],
+  again: ['复现此场景', 'Replay scenario', '条件を再現'],
+  events: ['尝试时间线', 'Attempt timeline', '試行履歴'],
+  inbox: ['收件人', 'Recipient', '宛先'],
+  policy: ['路由版本', 'Rule version', 'ルール版'],
+  stored: ['网关已入队', 'Queued by MailHelm', 'キューに登録'],
+  storedNote: ['邮件已持久保存，返回追踪 ID。', 'Message saved to durable storage. A tracking ID was returned.', 'メールを永続化し、追跡 ID を返しました。'],
+  connected: ['连接 {0}', 'Connect to {0}', '{0} に接続'],
+  reserved: ['已预留额度，TLS 与身份验证通过。', 'Capacity reserved. TLS and authentication succeeded.', '送信枠を確保し、TLS 接続と認証に成功しました。'],
+  skipped: ['跳过 {0}', 'Skip {0}', '{0} を除外'],
+  acceptedNote: ['{0} 已确认接收，收件服务器的投递结果尚未回报。', '{0} accepted the message. Recipient-server delivery has not been confirmed.', '{0} が受理しました。宛先サーバーの受信確認はまだありません。'],
+  finalReply: ['DATA 结束后收到成功响应，停止重试。', 'Final success reply received after DATA. No more attempts needed.', 'DATA 完了後に成功応答を受信しました。再試行は不要です。'],
+  timeoutNote: ['DATA 已结束，未收到最终响应。自动补发已暂停。', 'No final reply after DATA. Automatic retry is paused.', 'DATA 完了後の最終応答がないため、自動再送を停止しました。'],
+  demo: ['模拟记录', 'Sample trace', 'サンプル履歴'],
+};
+function t(key, ...values) {
+  return labels[key][state.lang].replace(/\{(\d+)\}/g, (_, index) => values[Number(index)]);
+}
+const formatNumber = n => n.toLocaleString(locales[state.lang]);
+const paths = {
+  globe:'<circle cx="12" cy="12" r="9.2"/><ellipse cx="12" cy="12" rx="4.2" ry="9.2"/><path d="M3 12h18"/>',
+  moon:'<path d="M20.8 14.2A9 9 0 0 1 9.8 3.2a9.2 9.2 0 1 0 11 11Z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  down:'<path d="m6 9 6 6 6-6"/>',
+  chevron:'<path d="m9 6 6 6-6 6"/>',
+  arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
+  back:'<path d="M20 12H4m6-6-6 6 6 6"/>',
+  layers:'<path d="M3 7 12 2l9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5"/>',
+  mail:'<rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="m3.5 6.5 7.3 5.7a2 2 0 0 0 2.4 0l7.3-5.7"/>',
+  beaker:'<path d="M9 3h6M10 3v6L4 18a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-6-9V3M8 14h8"/>',
+  check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/>',
+  gauge:'<path d="M3.5 18a9.6 9.6 0 1 1 17 0H3.5ZM12 14l5-5"/><circle cx="12" cy="14" r="1"/>',
+  busy:'<path d="M3 6h18M3 12h18M3 18h18M8 4v4m8 2v4m-6 2v4"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  warn:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.3"/>',
+  pause:'<circle cx="12" cy="12" r="9"/><path d="M9.5 8v8m5-8v8"/>',
+  dot:'<circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>',
+  search:'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+  filter:'<path d="M3 5h18l-7 8v5l-4 2v-7Z"/>',
+  shield:'<path d="M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5Z"/><path d="m8.8 11.5 2.2 2.2 4.7-4.7"/>',
+};
+function icon(name) {
+  return `<svg class="icon glyph-${name}" viewBox="0 0 24 24" aria-hidden="true">${paths[name]}</svg>`;
+}
+function mark(inverse = false) {
+  return `<svg viewBox="0 0 40 40" fill="none" aria-hidden="true">
+    <path d="M3 25 23.2 3l-5.3 21.8L3 25Z" fill="${inverse ? 'white' : '#4169f5'}"/>
+    <path d="M21 25 26.1 7 37 25H21Z" fill="${inverse ? '#bad4ff' : '#7896ff'}"/>
+    <path d="M3.2 28.2h33.6l-7.2 7H11.7Z" fill="${inverse ? '#fff' : 'currentColor'}"/>
+  </svg>`;
+}
+function select(id, label, items, current, glyph) {
+  return `<label class="pick">${icon(glyph)}<span>${items[current]}</span>${icon('down')}
+    <select id="${id}" aria-label="${t(label)}">${items.map((s, i) =>
+      `<option value="${i}" ${i === current ? 'selected' : ''}>${s}</option>`).join('')}</select></label>`;
+}
+const pillIcons = {ready:'check', chosen:'check', backup:'dot', capped:'gauge', occupied:'pause', unclear:'warn', accepted:'check', awaiting:'clock', unknown:'warn'};
+const pillColors = {ready:'ok', chosen:'pale', backup:'dim', capped:'warn', occupied:'warn', unclear:'danger', accepted:'ok', awaiting:'warn', unknown:'danger'};
+function pill(key) {
+  return `<span class="pill ${pillColors[key]}">${icon(pillIcons[key])}${t(key)}</span>`;
+}
+function topBar() {
+  const navigation = ['overview', 'providers', 'preview', 'messages'];
+  return `<div class="wordmark">${mark()}MailHelm</div>
+    <nav class="nav" aria-label="${t('nav')}">${navigation.map(id =>
+      `<button data-nav="${id}" ${state.page === id ? 'aria-current="page"' : ''}>${t(id)}</button>`).join('')}</nav>
+    <div class="flex tools">${select('language','language',languageNames,state.lang,'globe')}
+    ${root.hasAttribute('data-standalone') ? `<i></i><button class="mode" data-act="theme" aria-pressed="${state.dark}" aria-label="${t('theme')}" title="${t('theme')}">${icon(state.dark ? 'sun' : 'moon')}</button>` : ''}</div>`;
+}
+
+const upstreams = [
+  {name:'Resend', logo:'r', cap:60, used:60, monthly:7320, ceiling:10000, latency:143},
+  {name:'Amazon SES', logo:'s', cap:100, used:18, monthly:18420, ceiling:50000, latency:98},
+  {name:'Mailgun', logo:'m', cap:50, used:9, monthly:4750, ceiling:25000, latency:122},
+];
+const apps = [
+  {key:'orders', domain:'shop.example', ttl:'day', version:'v12', order:[0,1,2]},
+  {key:'codes', domain:'auth.example', ttl:'short', version:'v8', order:[1,2,0]}
+];
+const modes = ['normal', 'limited', 'busy', 'timeout'];
+const glyphs = ['check', 'gauge', 'busy', 'clock'];
+const statuses = ['accepted','accepted','awaiting','unknown'];
+const sample = (app, scenario) => ({
+  app, scenario,
+  id: `MH-${['04F8', '04FB', '04F5', '04F9', '04F7', '04F6', '04FA', '04F4'][app * 4 + scenario]}`,
+  time: ['13:58:12','13:59:50','13:57:47','13:58:46','13:58:06','13:57:53','13:59:34','13:57:25'][app * 4 + scenario],
+  user: ['mi','le','da','ka','ya','lu','jo','ta'][app * 4 + scenario]
+});
+const records = apps.flatMap((_, a) => modes.map((_, s) => sample(a, s))).sort((a, b) => b.id.localeCompare(a.id));
+
+function providerMark(provider) {
+  const logos = {
+    r: 'R', m: '@',
+    s: '<svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 7h17v13H6v-3M6 7v2m0-2 8.4 7L23 7M2 12h6M3 15h5"/></svg>'
+  };
+  return `<span aria-hidden="true" class="logo ${provider.logo}">${logos[provider.logo]}</span>`;
+}
+// A scenario is a frozen example. No network, quota or delivery operation is performed.
+function decision(appIndex, scenario) {
+  const app = apps[appIndex];
+  const providers = app.order.map(i => upstreams[i]);
+  const [first, second] = providers;
+  const used = Math.min(first.used, Math.ceil(first.cap * .4));
+  const target = [0,1,-1,0][scenario];
+  const primary = providers[target];
+  const lineStatus = [
+    ['chosen','backup','backup'], ['capped','chosen','backup'],
+    ['occupied','occupied','occupied'], ['unclear','backup','backup']
+  ][scenario];
+  const caption = scenario < 2 ? t('use', primary.name) : t(scenario === 2 ? 'wait' : 'investigate');
+  const note = t(['first','next','later','lost'][scenario], first.name);
+  const facts = [
+    ['rule', t('ruleText', t(app.key), app.domain, t(app.ttl))],
+    [scenario === 3 ? 'response' : 'capacity', [
+      t('check', first.name, used, first.cap),
+      t('skip', first.name, first.cap),
+      t('noCap'), t('afterData', first.name)
+    ][scenario]],
+    ['decision', [
+      t('proceed',first.name), t('proceed2',second.name,second.used,second.cap),
+      t('park'), t('parkUnknown')
+    ][scenario]]
+  ];
+  return {app, providers, first, primary, lineStatus, caption, note, facts, status:statuses[scenario]};
+}
+
+function linkPaths(statuses, phone) {
+  const x = phone ? 180 : 385;
+  const end = phone ? 428 : 623;
+  const start = phone ? '' : '<path class="wire on" d="M130 150 H405"/>';
+  const edges = statuses.map((status,i) => {
+    const y = 54 + i * 96;
+    const color = {chosen:'on', unclear:'uncertain', occupied:'hold'}[status] || '';
+    const path = `M${x} 150 H${x+48} C${x+140} 150 ${end-116} ${y} ${end-50} ${y} H${end}`;
+    return `<path class="wire ${color}" d="${path}"/>`;
+  });
+  // Paint the selected branch last, so its stem is continuous.
+  const chosen = statuses.findIndex(s => s === 'chosen' || s === 'unclear');
+  if (chosen >= 0) edges.push(...edges.splice(chosen, 1));
+  return `<svg class="tracks ${phone ? 'phone' : 'computer'}" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">${start}${edges.join('')}</svg>`;
+}
+function routeMap({app, providers, lineStatus}) {
+  return `<div class="map" role="group" aria-label="${t('diagram')}">
+    ${linkPaths(lineStatus, false)}${linkPaths(lineStatus, true)}
+    <div class="station source">${icon('mail')}<div class="caption">${t(app.key)}<span>${app.domain}</span></div></div>
+    <div class="station hub">${mark(true)}<div class="caption">MailHelm<span>${t('priority')} · ${app.version}</span></div></div>
+    ${providers.map((p, i) => `<div class="provider ${lineStatus[i] === 'chosen' ? 'selected' : lineStatus[i] === 'unclear' ? 'unsure' : ''}" style="top:${18 + i * 32}%">
+      ${providerMark(p)}<b>${p.name}</b>${pill(lineStatus[i])}</div>`).join('')}
+  </div>`;
+}
+function statement(color, glyph, title, text) {
+  return `<div class="lead"><div class="badge ${color}">${icon(glyph)}</div><div><h3>${title}</h3><p>${text}</p></div></div>`;
+}
+function preview() {
+  const d = decision(state.app, state.scenario);
+  const mode = state.scenario;
+  return `<div class="row headline">
+      <div><h1 tabindex="-1">${t('preview')}</h1><div class="compact hint">${icon('beaker')}${t('sandbox')}</div></div>
+      ${select('application', 'app', apps.map(a=>t(a.key)), state.app, 'layers')}
+    </div>
+    <div class="switches" role="group" aria-label="${t('scenario')}">
+      ${modes.map((key,i) => `<button data-scenario="${i}" aria-pressed="${mode === i}">${icon(glyphs[i])}${t(key)}</button>`).join('')}
+    </div>
+    <section class="panel">
+      ${routeMap(d)}
+      <div class="row verdict">
+        ${statement(['ok', 'pale', 'warn', 'danger'][mode], ['check', 'layers', 'clock', 'warn'][mode], d.caption, d.note)}
+        <button data-act="trace" class="action">${t('trace')}${icon('arrow')}</button>
+      </div>
+    </section>
+    <div class="row detail-title"><h2>${t('logic')}</h2><span class="muted compact">${icon('shield')}${t('frozen')}</span></div>
+    <ol class="facts">${d.facts.map(([key, text], i) => `<li><span>0${i+1}</span><b>${t(key)}</b><p>${text}</p></li>`).join('')}</ol>`;
+}
+function heading(key, note, button = '') {
+  return `<div class="row headline"><div><h1 tabindex="-1">${t(key)}</h1><p>${t(note)}</p></div>${button}</div>`;
+}
+function meter(name, count, total) {
+  return `<div class="row"><span class="muted">${t(name)}</span><b>${formatNumber(count)} / ${formatNumber(total)}</b></div>
+    <div class="bar"><i class="${count >= total ? 'full' : ''}" style="width:${100*count/total}%"></i></div>`;
+}
+function providers() {
+  return `${heading('providers','snapshot',`<button data-act="simulate" class="action">${t('seePath')}${icon('arrow')}</button>`)}
+    <div class="tiles">${upstreams.map(p => `<section class="panel inset">
+      <div><div class="provider">${providerMark(p)}<b>${p.name}</b>${pill(p.used === p.cap ? 'capped' : 'ready')}</div>
+      <span class="mono">SMTP · STARTTLS</span></div>
+      <div class="meter">${meter('minute',p.used,p.cap)}${meter('month',p.monthly,p.ceiling)}</div>
+      <div class="row last"><span>${t('latency')}</span><b>${p.latency} ms</b></div>
+    </section>`).join('')}</div>
+    <div class="explain">${statement('pale', 'gauge', t('local'), t('quotaNote'))}</div>`;
+}
+function recordTable(items) {
+  if (!items.length) return `<div class="nothing">${t('none')}<button class="link" data-act="clear">${t('clear')}</button></div>`;
+  return `<div class="record top"><span>${t('msgid')}</span><span>${t('application')}</span><span class="via">${t('via')}</span><span>${t('status')}</span></div>
+    ${items.map(r => {
+      const d = decision(r.app, r.scenario);
+      return `<button data-record="${r.id}" class="record"><span class="mono">${r.id}</span><b>${t(d.app.key)}</b>
+        <span class="via">${d.primary?.name || '—'}</span>${pill(d.status)}${icon('chevron')}</button>`;
+    }).join('')}`;
+}
+const hours = [504,615,587,689,603,550,423,395,368,229,240,197,285,211,245,349,489,577,689,858,721,912,851,693];
+const pointAt = i => [(i+.5) * 1000 / hours.length, 144 - 138 * hours[i] / 1000];
+const hourLabel = i => String((i+14)%24).padStart(2,'0') + ':00';
+function showHour(input) {
+  const i = input.valueAsNumber;
+  const cursor = input.parentNode.querySelector('.cursor');
+  const [x, y] = pointAt(i);
+  cursor.style.left = (x / 10) + '%';
+  cursor.style.setProperty('--point', (y * 100 / 150) + '%');
+  cursor.classList.toggle('trailing', x >= 500);
+  const label = hourLabel(i) + ' · ' + t('count',hours[i]);
+  cursor.querySelector('output').textContent = label;
+  input.setAttribute('aria-valuetext',label);
+}
+function chart() {
+  const peak = Math.max(...hours);
+  const points = hours.map((_,i) => pointAt(i));
+  let d = `M${points[0][0]} ${points[0][1]}`;
+  for (let i=1;i<points.length;i++) {
+    const [x0,y0] = points[i-1], [x1,y1] = points[i];
+    const mid = (x0+x1)/2;
+    d += ` C${mid} ${y0} ${mid} ${y1} ${x1} ${y1}`;
+  }
+  return `<section class="chart panel inset">
+    <div class="row"><h2>${t('volume')}</h2><div class="small muted">${t('unit')} · ${t('high',peak)}</div></div>
+    <div class="plot">
+    <svg viewBox="0 0 1000 150" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--blue)" stop-opacity=".24"/><stop offset="1" stop-color="var(--blue)" stop-opacity=".01"/></linearGradient></defs>
+      <path d="M0 6 H1000 M0 75 H1000 M0 144 H1000" stroke="var(--line)" stroke-dasharray="5 6" fill="none"/>
+      <path d="${d} L${points.at(-1)[0]} 144 H${points[0][0]} Z" fill="url(#area)"/>
+      <path d="${d}" fill="none" vector-effect="non-scaling-stroke" stroke="var(--blue)" stroke-width="2.35"/>
+    </svg>
+    <div class="axis" aria-hidden="true"><span>1,000</span><span>500</span><span>0</span></div>
+    <input id="hour" type="range" min="0" max="23" step="1" value="${hours.indexOf(peak)}" aria-label="${t('unit')}">
+    <div class="cursor" aria-hidden="true"><output for="hour"></output></div>
+    </div><div class="row xaxis" style="margin-inline-start:38px"><span>14:00</span><span>20:00</span><span>02:00</span><span>08:00</span><span>14:00</span></div></section>`;
+}
+function overview() {
+  const sum = hours.reduce((a,b) => a+b, 0);
+  const waiting = 28, unknown = 2, rejected = 21;
+  const final = sum - waiting - unknown;
+  const ratio = ((final-rejected)/final).toLocaleString(locales[state.lang],{style:'percent', minimumFractionDigits:2});
+  const metrics = [['received', formatNumber(sum), ''], ['rate', ratio, 'ok'], ['awaiting', waiting, ''], ['unknown', unknown, 'danger']];
+  return `${heading('overview','fullDay',`<button class="soft" data-act="review">${t('review')}${icon('arrow')}</button>`)}
+    <section class="panel metrics">${metrics.map(([key,value,color])=>`<div class="stat"><small>${t(key)}</small><b class="${color}">${value}</b></div>`).join('')}</section>
+    ${chart()}
+    <div class="row detail-title"><h2>${t('samples')}</h2><button class="link" data-act="all">${t('seeAll')}${icon('arrow')}</button></div>
+    <section class="panel">${recordTable(records.slice(0,3))}</section>`;
+}
+const filters = ['any', 'accepted', 'awaiting', 'unknown'];
+function filteredRecords() {
+  const q = state.search.trim().toLowerCase();
+  const filtered = records.filter(r =>
+    (!state.filter || statuses[r.scenario] === filters[state.filter]) &&
+    (r.id.toLowerCase().includes(q) || t(apps[r.app].key).toLowerCase().includes(q)));
+  return recordTable(filtered);
+}
+function messages() {
+  return `${heading('messages','sampleNote')}
+    <div class="toolbar">
+      <label class="search">${icon('search')}<input id="search" type="search" aria-label="${t('search')}" placeholder="${t('search')}" autocomplete="off"></label>
+      ${select('filter','filter',filters.map(k=>t(k)),state.filter,'filter')}
+    </div>
+    <section class="panel" id="results">${filteredRecords()}</section>`;
+}
+
+function detail(r) {
+  const d = decision(r.app, r.scenario);
+  const items = [
+    [0, 'pale', t('stored'), t('storedNote')],
+    [8, 'pale', t('rule'), d.facts[0][1]]
+  ];
+  if (r.scenario === 1) items.push([15, 'warn', t('skipped', d.first.name), d.facts[1][1]]);
+  if (d.primary) items.push([63, 'pale', t('connected',d.primary.name), t('reserved')]);
+  if (r.scenario < 2) items.push([227, 'ok', t('accepted'), t('finalReply'), '250 2.0.0 OK']);
+  else if (r.scenario === 2) items.push([17, 'warn', t('awaiting'), t('noCap')]);
+  else items.push([5000, 'danger', t('unknown'), t('timeoutNote')]);
+  const context = [['application', t(d.app.key)], ['inbox', `${r.user}•••@example.net`], ['policy', d.app.version]];
+  return `<button class="link before" data-act="back">${icon('back')}${t('back')}</button>
+    <div class="row headline"><div><h1 tabindex="-1">${r.id}</h1><p>${t('demo')} · ${r.time} UTC</p></div>${pill(d.status)}</div>
+    <section class="panel inset">
+      ${statement(pillColors[d.status],pillIcons[d.status],d.primary?.name || t('awaiting'),r.scenario < 2 ? t('acceptedNote',d.primary.name) : d.note)}
+      <div class="identity">${context.map(([name,value]) => `<div><span>${t(name)}</span><b>${value}</b></div>`).join('')}</div>
+    </section>
+    <div class="row detail-title"><h2>${t('events')}</h2><button class="link" data-act="replay">${t('again')}${icon('arrow')}</button></div>
+    <ol class="history">${items.map(([ms,color,title,note,code])=>`<li>
+      <time datetime="PT${ms/1000}S">+${ms} ms</time><i class="dot ${color}"></i>
+      <div><h3>${title}</h3><p>${note}</p>${code ? `<code>${code}</code>` : ''}</div></li>`).join('')}</ol>`;
+}
+function render(focus = '') {
+  root.lang = locales[state.lang];
+  root.toggleAttribute('data-dark', state.dark);
+  document.title = `MailHelm · ${t(state.page)}`;
+  bar.innerHTML = topBar();
+  const pages = {overview, providers, preview, messages};
+  page.innerHTML = state.detail ? detail(state.detail) : pages[state.page]();
+  const input = document.getElementById('search');
+  if (input) input.value = state.search;
+  const hour = document.getElementById('hour');
+  if (hour) showHour(hour);
+  if (focus) document.querySelector(focus)?.focus({preventScroll:true});
+}
+function navigate(to, record = null) {
+  state.page = to;
+  state.detail = record;
+  render('h1');
+  if (root.hasAttribute('data-standalone')) window.scrollTo(0, 0);
+}
+function announceDecision() {
+  feedback.textContent = decision(state.app, state.scenario).caption;
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const {nav,scenario,record,act} = button.dataset;
+  if (nav) {
+    if (nav === 'messages' && state.page !== 'messages') {
+      state.search = '';
+      state.filter = 0;
+    }
+    navigate(nav);
+  } else if (scenario !== undefined) {
+    state.scenario = Number(scenario);
+    render(`[data-scenario="${scenario}"]`);
+    announceDecision();
+  } else if (record) {
+    navigate('messages', records.find(r => r.id === record));
+  } else if (act === 'theme') {
+    state.dark = !state.dark;
+    render('.mode');
+  } else if (act === 'trace') {
+    state.filter = 0;
+    state.search = '';
+    navigate('messages', sample(state.app,state.scenario));
+  } else if (act === 'back') {
+    navigate('messages');
+  } else if (act === 'replay' || act === 'simulate') {
+    state.app = state.detail?.app ?? 0;
+    state.scenario = state.detail?.scenario ?? 1;
+    navigate('preview');
+  } else if (['review', 'all', 'clear'].includes(act)) {
+    state.filter = act === 'review' ? 3 : 0;
+    state.search = '';
+    navigate('messages');
+  }
+});
+document.addEventListener('change', event => {
+  const {id, value} = event.target;
+  if (id === 'language') state.lang = Number(value);
+  else if (id === 'application') state.app = Number(value);
+  else if (id === 'filter') state.filter = Number(value);
+  else return;
+  render('#' + id);
+  if (id === 'application') announceDecision();
+});
+document.addEventListener('input', event => {
+  if (event.target.id === 'hour') return showHour(event.target);
+  if (event.target.id !== 'search') return;
+  state.search = event.target.value;
+  document.getElementById('results').innerHTML = filteredRecords();
+});
+document.addEventListener('pointermove', event => {
+  const input = event.target;
+  if (input.id !== 'hour' || event.buttons) return;
+  const fraction = event.offsetX / input.clientWidth;
+  input.value = String(Math.min(23, Math.floor(fraction * hours.length)));
+  showHour(input);
+});
+render();
+</script>
+</body>
+</html>

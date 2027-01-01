@@ -1,0 +1,314 @@
+openapi: 3.1.0
+info:
+  title: MailHelm submission and receipt API
+  version: 1.0.0
+  description: |
+    Supply an application bearer key to submit mail and read its status.
+    A trusted event adapter uses a separate signing secret for receipts.
+    All timestamps use RFC 3339 unless specified otherwise.
+servers:
+  - url: /api/v1
+security:
+  - ApplicationKey: []
+paths:
+  /send:
+    post:
+      operationId: submitMessage
+      summary: Queue a message and create one delivery per unique recipient
+      description: |
+        A 202 response confirms durable queueing. The final MIME message must
+        fit in 10 MiB, including transfer encoding. Each address is visible
+        in the To header. Submit separately for private individual messages.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: |
+            Opaque key of at most 160 bytes per application. Repeat exactly
+            the same request to recover the original ID until history expires.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 160
+          example: order-1001-confirmation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Submission'
+            example:
+              from: orders@team.example
+              to: [customer@example.net]
+              subject: Order received
+              text: Your order has been received.
+      responses:
+        '202':
+          description: Stored or replayed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, replay]
+                properties:
+                  id:
+                    $ref: '#/components/schemas/ID'
+                  replay:
+                    type: boolean
+                    description: True when this ID was already queued for the same key.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The same key was used for different content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: idempotency_conflict
+        '413':
+          description: Message too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Content-Type must be application/json
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: Queue full or storage temporarily unavailable. Retry with the same idempotency key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /messages/{id}:
+    get:
+      operationId: getMessage
+      summary: Read the current outcomes of this application's message
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Message ID returned when the email was queued
+          schema:
+            $ref: '#/components/schemas/ID'
+      responses:
+        '200':
+          description: Per-recipient results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, deliveries]
+                properties:
+                  id:
+                    $ref: '#/components/schemas/ID'
+                  deliveries:
+                    type: array
+                    minItems: 1
+                    items:
+                      $ref: '#/components/schemas/Delivery'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Unexpected'
+  /receipts:
+    post:
+      operationId: recordReceipt
+      summary: Submit a signed event from a trusted receipt adapter
+      description: |
+        Sign the ASCII Unix timestamp, a single dot, then the exact HTTP body
+        with HMAC-SHA256. Use the receipt secret as UTF-8 bytes. Encode the
+        result as hexadecimal. The body must not exceed 8192 bytes.
+        Map only permanent bounces to bounced. Negative outcomes suppress
+        future deliveries to this address across the workspace.
+      security:
+        - ReceiptSignature: []
+      parameters:
+        - name: X-MailHelm-Timestamp
+          in: header
+          required: true
+          description: Unix time in seconds within five minutes of the server clock
+          schema:
+            type: string
+            pattern: '^[0-9]+$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_id, delivery_id, outcome]
+              properties:
+                event_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  description: Stable globally unique provider event ID, at most 100 bytes
+                  example: smtp-provider-a/event-1001
+                delivery_id:
+                  $ref: '#/components/schemas/ID'
+                outcome:
+                  type: string
+                  enum: [delivered, bounced, complained]
+      responses:
+        '200':
+          description: Processed, previously seen, or superseded by a higher priority event
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Delivery is not currently eligible for receipts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Unexpected'
+components:
+  securitySchemes:
+    ApplicationKey:
+      type: http
+      scheme: bearer
+      description: API key created or rotated in Applications
+    ReceiptSignature:
+      type: apiKey
+      name: X-MailHelm-Signature
+      in: header
+      description: Hex HMAC-SHA256 per request, generated by the trusted adapter
+  schemas:
+    ID:
+      type: string
+      format: uuid
+      example: 06978f09-2e44-4c12-a09e-cb64c0d5ff1c
+    Mailbox:
+      type: string
+      maxLength: 320
+      description: Bare mailbox without a display name, at most 320 UTF-8 bytes
+      example: customer@example.net
+    Submission:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties:
+        from:
+          $ref: '#/components/schemas/Mailbox'
+        to:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/Mailbox'
+        subject:
+          type: string
+          maxLength: 800
+          description: UTF-8 subject of at most 800 bytes, without line breaks or NUL
+        text:
+          type: string
+        html:
+          type: string
+      anyOf:
+        - required: [text]
+          properties:
+            text:
+              type: string
+              minLength: 1
+        - required: [html]
+          properties:
+            html:
+              type: string
+              minLength: 1
+    Delivery:
+      type: object
+      required: [id, recipient, status, attempts, reason, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Per-recipient delivery identifier, also sent as X-MailHelm-ID
+        recipient:
+          $ref: '#/components/schemas/Mailbox'
+        status:
+          type: string
+          enum: [queued, sending, waiting, retry, accepted, delivered, bounced, complained, unknown, dead, expired, cancelled, suppressed]
+        attempts:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+          description: Latest stage or reason code, empty when no reason is recorded
+        updated_at:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Stable machine-readable error code
+  responses:
+    BadRequest:
+      description: Invalid JSON, email, recipient count, body or outcome
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing or invalid application key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Sender domain, source network, event timestamp or signature denied
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Missing identifier or message outside this application
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RateLimited:
+      description: Application daily quota or receipt request rate exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unexpected:
+      description: Server error or timeout
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

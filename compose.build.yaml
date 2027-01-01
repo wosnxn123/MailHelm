@@ -1,0 +1,7 @@
+# Use with -f compose.yaml -f compose.build.yaml in a source checkout.
+services:
+  mailhelm:
+    image: mailhelm:local
+    build:
+      context: .
+    pull_policy: build

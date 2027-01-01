@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mailhelm
+      POSTGRES_USER: mailhelm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./scripts/init.sh before starting MailHelm}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "mailhelm", "-d", "mailhelm"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  mailhelm:
+    image: ${MAILHELM_IMAGE:-ghcr.io/wosnxn123/mailhelm:1.0.0}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://mailhelm:${POSTGRES_PASSWORD:?Run ./scripts/init.sh}@db:5432/mailhelm?sslmode=disable
+      MAILHELM_SMTP_DOMAIN: ${MAILHELM_SMTP_DOMAIN:-mailhelm.local}
+      MAILHELM_SECURE_COOKIES: ${MAILHELM_SECURE_COOKIES:-0}
+      MAILHELM_WORKERS: ${MAILHELM_WORKERS:-6}
+      MAILHELM_TLS_CERT: ${MAILHELM_TLS_CERT:-}
+      MAILHELM_TLS_KEY: ${MAILHELM_TLS_KEY:-}
+      MAILHELM_SMTP_CA: ${MAILHELM_SMTP_CA:-}
+      MAILHELM_TRUSTED_NETWORKS: ${MAILHELM_TRUSTED_NETWORKS:-}
+      MAILHELM_METRICS_TOKEN: ${MAILHELM_METRICS_TOKEN:-}
+    ports:
+      - "${MAILHELM_HTTP_BIND:-127.0.0.1}:${MAILHELM_HTTP_PORT:-8080}:8080"
+      - "${MAILHELM_SMTP_BIND:-127.0.0.1}:${MAILHELM_SMTP_PORT:-2525}:2525"
+    volumes:
+      - keys:/var/lib/mailhelm
+      - ./certificates:/certificates:ro
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 40s
+volumes:
+  postgres:
+  keys:

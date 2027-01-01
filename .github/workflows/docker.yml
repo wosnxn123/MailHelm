@@ -1,0 +1,160 @@
+name: MailHelm Docker
+run-name: Docker · ${{ inputs.operation }} · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Test local builds, publish validated images, or test the public Release downloads
+        type: choice
+        options:
+          - test
+          - publish
+          - verify-release
+        required: true
+        default: test
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mailhelm-docker-${{ inputs.operation }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/wosnxn123/mailhelm
+
+jobs:
+  image:
+    name: Compose · linux/${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      ARCH: ${{ matrix.arch }}
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Check the release version and Compose configuration
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(jq -er .version web/package.json)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fxq "const Version = \"$version\"" internal/core/core.go
+          grep -Fxq "ARG VERSION=$version" Dockerfile
+          export POSTGRES_PASSWORD=compose-validation
+          docker compose config --images | grep -Fx "$IMAGE:$version"
+          docker compose -f compose.yaml -f compose.build.yaml config --images | grep -Fx mailhelm:local
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build and round-trip the Docker archive
+        if: inputs.operation != 'verify-release'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./scripts/package-compose.sh
+          docker buildx build --platform "linux/$ARCH" --load --provenance=false \
+            --build-arg VERSION="$VERSION" --build-arg REVISION="$GITHUB_SHA" \
+            --tag "$IMAGE:$VERSION" .
+          archive="artifacts/mailhelm-$VERSION-docker-linux-$ARCH.tar.gz"
+          docker image save "$IMAGE:$VERSION" | gzip -n > "$archive"
+          docker image rm "$IMAGE:$VERSION"
+          docker image load --input "$archive"
+          python3 scripts/verify-docker.py "artifacts/mailhelm-$VERSION-compose.tar.gz"
+
+      - name: Keep the tested image for publication
+        if: inputs.operation == 'publish'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: docker-${{ matrix.arch }}
+          path: artifacts/mailhelm-*-docker-linux-*.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Test a clean install from public GitHub Release assets
+        if: inputs.operation == 'verify-release'
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION"
+          bundle="mailhelm-$VERSION-compose.tar.gz"
+          for file in SHA256SUMS "$bundle"; do
+            curl -fLsS --proto '=https' --retry 3 "$base/$file" -o "$file"
+          done
+          awk -v name="$bundle" '$2 == name {print}' SHA256SUMS | sha256sum -c -
+          python3 scripts/verify-docker.py "$bundle" --from-release
+          saved=$(docker image inspect --format '{{.Id}}' "$IMAGE:$VERSION")
+          docker image rm "$IMAGE:$VERSION"
+          docker pull "$IMAGE:$VERSION"
+          pulled=$(docker image inspect --format '{{.Id}}' "$IMAGE:$VERSION")
+          test "$saved" = "$pulled"
+          echo "Anonymous pull matched the release archive for linux/$ARCH ($pulled)"
+
+  publish:
+    name: Publish multi-platform manifest
+    needs: image
+    if: inputs.operation == 'publish' && github.ref == 'refs/heads/main' && github.repository == 'wosnxn123/MailHelm'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.image.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: docker-*
+          path: images
+          merge-multiple: true
+
+      - name: Sign in to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Publish the two tested images and verify the index
+        shell: bash
+        run: |
+          set -euo pipefail
+          refs=()
+          for arch in amd64 arm64; do
+            docker image load --input "images/mailhelm-$VERSION-docker-linux-$arch.tar.gz"
+            docker image inspect "$IMAGE:$VERSION" | jq -e --arg arch "$arch" --arg sha "$GITHUB_SHA" \
+              --arg version "$VERSION" '.[0] | .Os == "linux" and .Architecture == $arch and
+              .Config.Labels["org.opencontainers.image.revision"] == $sha and
+              .Config.Labels["org.opencontainers.image.version"] == $version'
+            ref="$IMAGE:sha-$GITHUB_SHA-$arch"
+            docker tag "$IMAGE:$VERSION" "$ref"
+            docker push "$ref"
+            refs+=("$ref")
+            docker image rm "$IMAGE:$VERSION"
+          done
+          # docker load/push produces a Docker manifest list. The OCI labels
+          # are on each image config and are checked above.
+          docker buildx imagetools create \
+            -t "$IMAGE:$VERSION" -t "$IMAGE:v$VERSION" -t "$IMAGE:latest" "${refs[@]}"
+          for tag in "$VERSION" "v$VERSION" latest; do
+            docker buildx imagetools inspect "$IMAGE:$tag" --raw | jq -e \
+              '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64", "linux/arm64"]'
+          done
+          docker buildx imagetools inspect "$IMAGE:$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Sign out of GHCR
+        if: always()
+        run: docker logout ghcr.io
